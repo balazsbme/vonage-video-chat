@@ -25,7 +25,7 @@ The Android SDK `Session.Builder(context, apiKey, sessionId)` parameter name is 
 
 This repo currently ships with baked-in demo defaults for local testing:
 
-- `Application ID`: `65192fd6-c39f-474d-af4f-8d4756c6c306`
+- `Application ID`: `83e598aa-d225-48be-8296-e131a64839ca`
 - A matching `Session ID`
 - A matching `Token`
 
@@ -33,9 +33,48 @@ Those values remain editable in the UI, but they should be treated as demo-only 
 
 Generate real `Session ID` and `Token` values outside the app using Vonage server-side tooling or the Vonage dashboard test flow.
 
+When you are using the Vonage application-ID flow shown here, the Android client does not use a legacy OpenTok API key. The `Session.Builder(context, apiKey, sessionId)` argument name is historical SDK naming only, and this app passes the Vonage application UUID in that slot.
+
 Do not embed the Vonage private key or any API secret in the Android application.
 
 The private key and token-generation flow belong on a server or other trusted backend, not in the mobile client.
+
+## One-time session/token generation script
+
+This repo includes a small Node helper under [`scripts/generate-video-session.js`](./scripts/generate-video-session.js) that follows the Vonage server-side flow: authenticate with `applicationId` + private key, create a session, then generate a client token for that session.
+
+The script depends on the current Vonage Node packages:
+
+- `@vonage/auth`
+- `@vonage/video`
+
+Install them locally when you need the script:
+
+```bash
+cd scripts
+npm install
+```
+
+Run it with either flags or environment variables:
+
+```bash
+cd scripts
+npm run generate-session -- \
+  --application-id "$VONAGE_APPLICATION_ID" \
+  --private-key /absolute/path/to/private.key \
+  --json
+```
+
+Equivalent environment-variable usage:
+
+```bash
+cd scripts
+VONAGE_APPLICATION_ID="your-application-id" \
+VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
+npm run generate-session -- --json
+```
+
+The private key is intentionally not stored in this repository. `.gitignore` excludes common local script secrets such as `scripts/*.pem` and `scripts/.env`.
 
 ## Build requirements
 
