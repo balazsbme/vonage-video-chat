@@ -30,8 +30,8 @@ The private key and token-generation flow belong on a server or other trusted ba
 
 - Android Studio Jellyfish or newer
 - JDK 17
-- Android SDK Platform 35
-- Android SDK Build-Tools compatible with Android Gradle Plugin 8.5.x
+- Android SDK Platform 34
+- Android SDK Build-Tools 34.x or newer
 
 ## Running the app
 
