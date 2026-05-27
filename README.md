@@ -5,22 +5,33 @@ This repository contains the first iteration of a simple Kotlin Android app that
 ## Scope of iteration 1
 
 - Kotlin Android app with a standard Gradle/Android Studio project layout
-- Jetpack Compose UI for manual session configuration
+- Jetpack Compose UI for editable session configuration
 - Vonage/OpenTok Android SDK integration
 - Session connect/disconnect flow
 - Local self preview publishing path
+- Single remote subscriber rendering path
 
-Iteration 1 deliberately stops short of rendering remote subscribers. The goal here is a clean, maintainable base that proves session setup and local publishing.
+The goal here is a clean, maintainable base that proves session setup, local publishing, and a minimal one-subscriber remote render path.
 
 ## Credentials and security
 
 The app expects three values at runtime:
 
-- `API key`
+- `Application ID`
 - `Session ID`
 - `Token`
 
-Generate the `Session ID` and `Token` outside the app using Vonage server-side tooling or the Vonage dashboard test flow.
+The Android SDK `Session.Builder(context, apiKey, sessionId)` parameter name is legacy OpenTok naming. When you use a Vonage application instead of an older OpenTok project, pass the Vonage application UUID in that slot.
+
+This repo currently ships with baked-in demo defaults for local testing:
+
+- `Application ID`: `65192fd6-c39f-474d-af4f-8d4756c6c306`
+- A matching `Session ID`
+- A matching `Token`
+
+Those values remain editable in the UI, but they should be treated as demo-only convenience defaults.
+
+Generate real `Session ID` and `Token` values outside the app using Vonage server-side tooling or the Vonage dashboard test flow.
 
 Do not embed the Vonage private key or any API secret in the Android application.
 
@@ -38,10 +49,10 @@ The private key and token-generation flow belong on a server or other trusted ba
 1. Open the project in Android Studio.
 2. Let Gradle sync and install any missing Android SDK components.
 3. Run the app on a physical Android device with camera and microphone access.
-4. Paste the Vonage API key, session ID, and token into the app.
+4. Review or edit the default Vonage application ID, session ID, and token in the app.
 5. Tap `Connect`.
 
-If the credentials are valid and permissions are granted, the app connects to the session and publishes the local preview.
+If the credentials are valid and permissions are granted, the app connects to the session, publishes the local preview, and subscribes to the first remote stream it receives.
 
 ## Validation target
 

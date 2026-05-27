@@ -9,11 +9,11 @@ import com.opentok.android.Publisher
 import com.opentok.android.PublisherKit
 import com.opentok.android.Session
 import com.opentok.android.Stream
+import com.opentok.android.Subscriber
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 class VideoSessionViewModel(application: Application) :
     AndroidViewModel(application),
@@ -26,9 +26,10 @@ class VideoSessionViewModel(application: Application) :
 
     private var session: Session? = null
     private var publisher: Publisher? = null
+    private var subscriber: Subscriber? = null
 
-    fun updateApiKey(value: String) {
-        mutableUiState.update { it.copy(apiKey = value) }
+    fun updateApplicationId(value: String) {
+        mutableUiState.update { it.copy(applicationId = value) }
     }
 
     fun updateSessionId(value: String) {
@@ -45,14 +46,14 @@ class VideoSessionViewModel(application: Application) :
             return
         }
 
-        val apiKey = snapshot.apiKey.trim()
+        val applicationId = snapshot.applicationId.trim()
         val sessionId = snapshot.sessionId.trim()
         val token = snapshot.token.trim()
-        if (apiKey.isBlank() || sessionId.isBlank() || token.isBlank()) {
+        if (applicationId.isBlank() || sessionId.isBlank() || token.isBlank()) {
             mutableUiState.update {
                 it.copy(
                     connectionLabel = "Missing configuration",
-                    statusMessage = "API key, session ID, and token are all required.",
+                    statusMessage = "Application ID, session ID, and token are all required.",
                 )
             }
             return
@@ -71,7 +72,7 @@ class VideoSessionViewModel(application: Application) :
                 )
             }
 
-        val session = Session.Builder(getApplication(), apiKey, sessionId)
+        val session = Session.Builder(getApplication(), applicationId, sessionId)
             .build()
             .apply {
                 setSessionListener(this@VideoSessionViewModel)
@@ -87,7 +88,7 @@ class VideoSessionViewModel(application: Application) :
                 isBusy = true,
                 isConnected = false,
                 connectionLabel = "Connecting",
-                statusMessage = "Connecting to the Vonage session and preparing the local publisher.",
+                statusMessage = "Connecting to the Vonage session and preparing local publishing.",
             )
         }
 
@@ -144,6 +145,7 @@ class VideoSessionViewModel(application: Application) :
                 connectionLabel = "Disconnected",
                 statusMessage = "Session disconnected.",
                 publisher = publisher,
+                subscriber = null,
             )
         }
     }
@@ -160,11 +162,50 @@ class VideoSessionViewModel(application: Application) :
     }
 
     override fun onStreamReceived(session: Session, stream: Stream) {
-        // Iteration 1 intentionally focuses on local preview only.
+        if (stream.connection?.connectionId == session.connection?.connectionId || subscriber != null) {
+            return
+        }
+
+        val subscriber = Subscriber.Builder(getApplication(), stream)
+            .build()
+            .apply {
+                renderer?.setStyle(
+                    BaseVideoRenderer.STYLE_VIDEO_SCALE,
+                    BaseVideoRenderer.STYLE_VIDEO_FILL,
+                )
+            }
+
+        this.subscriber = subscriber
+        session.subscribe(subscriber)
+        mutableUiState.update {
+            it.copy(
+                subscriber = subscriber,
+                connectionLabel = "Connected",
+                statusMessage = "Connected. Publishing local preview and subscribed to one remote stream.",
+            )
+        }
     }
 
     override fun onStreamDropped(session: Session, stream: Stream) {
-        // Iteration 1 intentionally focuses on local preview only.
+        val currentSubscriber = subscriber ?: return
+        if (currentSubscriber.stream?.streamId != stream.streamId) {
+            return
+        }
+
+        runCatching {
+            session.unsubscribe(currentSubscriber)
+        }
+        runCatching {
+            currentSubscriber.destroy()
+        }
+        subscriber = null
+        mutableUiState.update {
+            it.copy(
+                subscriber = null,
+                connectionLabel = "Connected",
+                statusMessage = "Remote stream ended. Local preview is still live.",
+            )
+        }
     }
 
     override fun onReconnecting(session: Session) {
@@ -221,12 +262,19 @@ class VideoSessionViewModel(application: Application) :
     private fun disconnectInternal(resetState: Boolean) {
         val currentSession = session
         val currentPublisher = publisher
+        val currentSubscriber = subscriber
         session = null
         publisher = null
+        subscriber = null
 
         runCatching {
             if (currentSession != null && currentPublisher != null) {
                 currentSession.unpublish(currentPublisher)
+            }
+        }
+        runCatching {
+            if (currentSession != null && currentSubscriber != null) {
+                currentSession.unsubscribe(currentSubscriber)
             }
         }
         runCatching {
@@ -235,6 +283,9 @@ class VideoSessionViewModel(application: Application) :
         runCatching {
             currentPublisher?.destroy()
         }
+        runCatching {
+            currentSubscriber?.destroy()
+        }
 
         if (resetState) {
             mutableUiState.update {
@@ -242,8 +293,9 @@ class VideoSessionViewModel(application: Application) :
                     isBusy = false,
                     isConnected = false,
                     publisher = null,
+                    subscriber = null,
                     connectionLabel = "Idle",
-                    statusMessage = "Paste a Vonage API key, session ID, and token to connect.",
+                    statusMessage = "Demo credentials are prefilled. Edit them if needed, then connect.",
                 )
             }
         } else {
@@ -252,9 +304,9 @@ class VideoSessionViewModel(application: Application) :
                     isBusy = false,
                     isConnected = false,
                     publisher = null,
+                    subscriber = null,
                 )
             }
         }
     }
 }
-

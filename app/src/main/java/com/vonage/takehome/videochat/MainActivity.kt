@@ -52,6 +52,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opentok.android.BaseVideoRenderer
 import com.opentok.android.Publisher
+import com.opentok.android.Subscriber
 
 class MainActivity : ComponentActivity() {
 
@@ -82,7 +83,7 @@ class MainActivity : ComponentActivity() {
 
                 VonageVideoChatApp(
                     uiState = uiState,
-                    onApiKeyChanged = viewModel::updateApiKey,
+                    onApplicationIdChanged = viewModel::updateApplicationId,
                     onSessionIdChanged = viewModel::updateSessionId,
                     onTokenChanged = viewModel::updateToken,
                     onConnectClicked = {
@@ -130,7 +131,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun VonageVideoChatApp(
     uiState: VideoSessionUiState,
-    onApiKeyChanged: (String) -> Unit,
+    onApplicationIdChanged: (String) -> Unit,
     onSessionIdChanged: (String) -> Unit,
     onTokenChanged: (String) -> Unit,
     onConnectClicked: () -> Unit,
@@ -151,21 +152,36 @@ private fun VonageVideoChatApp(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Iteration 1 focuses on manual session configuration and local self preview through the Vonage Android SDK.",
+                text = "A minimal Vonage Android client with editable demo credentials, local publish, and one remote subscriber.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             PreviewCard(
+                title = "Local Preview",
                 publisher = uiState.publisher,
+                subscriber = null,
                 status = uiState.connectionLabel,
                 detail = uiState.statusMessage,
                 isBusy = uiState.isBusy,
             )
 
+            PreviewCard(
+                title = "Remote Subscriber",
+                publisher = null,
+                subscriber = uiState.subscriber,
+                status = if (uiState.subscriber == null) "Waiting for remote stream" else "Subscribed",
+                detail = if (uiState.subscriber == null) {
+                    "When another participant publishes into the same session, the first remote stream appears here."
+                } else {
+                    "Showing the first remote stream received from the session."
+                },
+                isBusy = false,
+            )
+
             CredentialsCard(
                 uiState = uiState,
-                onApiKeyChanged = onApiKeyChanged,
+                onApplicationIdChanged = onApplicationIdChanged,
                 onSessionIdChanged = onSessionIdChanged,
                 onTokenChanged = onTokenChanged,
                 onConnectClicked = onConnectClicked,
@@ -177,7 +193,9 @@ private fun VonageVideoChatApp(
 
 @Composable
 private fun PreviewCard(
+    title: String,
     publisher: Publisher?,
+    subscriber: Subscriber?,
     status: String,
     detail: String?,
     isBusy: Boolean,
@@ -193,7 +211,7 @@ private fun PreviewCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Local Preview",
+                    text = title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -209,7 +227,7 @@ private fun PreviewCard(
                 shape = RoundedCornerShape(20.dp),
                 tonalElevation = 2.dp,
             ) {
-                if (publisher == null) {
+                if (publisher == null && subscriber == null) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -217,14 +235,20 @@ private fun PreviewCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "Connect to a session to start the camera preview.",
+                            text = if (title == "Local Preview") {
+                                "Connect to a session to start the camera preview."
+                            } else {
+                                "Connect and wait for another participant to publish."
+                            },
                             modifier = Modifier.padding(24.dp),
                             textAlign = TextAlign.Center,
                             color = Color.White,
                         )
                     }
-                } else {
+                } else if (publisher != null) {
                     PublisherPreview(publisher = publisher)
+                } else {
+                    SubscriberPreview(subscriber = checkNotNull(subscriber))
                 }
             }
 
@@ -269,6 +293,31 @@ private fun PublisherPreview(publisher: Publisher) {
     )
 }
 
+@Composable
+private fun SubscriberPreview(subscriber: Subscriber) {
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { context ->
+            FrameLayout(context)
+        },
+        update = { container ->
+            val subscriberView = subscriber.view
+            configurePreviewView(subscriberView)
+            (subscriberView.parent as? ViewGroup)?.removeView(subscriberView)
+            if (container.childCount > 0) {
+                container.removeAllViews()
+            }
+            container.addView(
+                subscriberView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+        },
+    )
+}
+
 private fun configurePreviewView(view: View) {
     if (view is GLSurfaceView) {
         view.setZOrderOnTop(false)
@@ -278,7 +327,7 @@ private fun configurePreviewView(view: View) {
 @Composable
 private fun CredentialsCard(
     uiState: VideoSessionUiState,
-    onApiKeyChanged: (String) -> Unit,
+    onApplicationIdChanged: (String) -> Unit,
     onSessionIdChanged: (String) -> Unit,
     onTokenChanged: (String) -> Unit,
     onConnectClicked: () -> Unit,
@@ -296,10 +345,10 @@ private fun CredentialsCard(
             )
 
             OutlinedTextField(
-                value = uiState.apiKey,
-                onValueChange = onApiKeyChanged,
+                value = uiState.applicationId,
+                onValueChange = onApplicationIdChanged,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Vonage API Key") },
+                label = { Text("Vonage Application ID") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.None,
@@ -326,7 +375,7 @@ private fun CredentialsCard(
             )
 
             Text(
-                text = "Generate the session ID and token outside the app. Keep the private key and any API secret on the server side only.",
+                text = "These demo defaults are embedded for convenience only. Keep the private key and token generation on a trusted backend.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
