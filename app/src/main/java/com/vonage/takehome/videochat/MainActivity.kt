@@ -1,0 +1,355 @@
+package com.vonage.takehome.videochat
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.opengl.GLSurfaceView
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.opentok.android.BaseVideoRenderer
+import com.opentok.android.Publisher
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: VideoSessionViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            MaterialTheme {
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                val context = LocalContext.current
+                val permissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestMultiplePermissions(),
+                ) { grants ->
+                    if (grants.values.all { it }) {
+                        viewModel.connect()
+                    } else {
+                        viewModel.onMissingPermissions()
+                    }
+                }
+
+                LaunchedEffect(Unit) {
+                    if (!hasRequiredPermissions()) {
+                        viewModel.onMissingPermissions()
+                    }
+                }
+
+                VonageVideoChatApp(
+                    uiState = uiState,
+                    onApiKeyChanged = viewModel::updateApiKey,
+                    onSessionIdChanged = viewModel::updateSessionId,
+                    onTokenChanged = viewModel::updateToken,
+                    onConnectClicked = {
+                        if (hasRequiredPermissions()) {
+                            viewModel.connect()
+                        } else {
+                            permissionLauncher.launch(REQUIRED_PERMISSIONS)
+                        }
+                    },
+                    onDisconnectClicked = viewModel::disconnect,
+                )
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.onHostResumed()
+    }
+
+    override fun onPause() {
+        viewModel.onHostPaused()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        viewModel.onHostDestroyed()
+        super.onDestroy()
+    }
+
+    private fun hasRequiredPermissions(): Boolean {
+        return REQUIRED_PERMISSIONS.all { permission ->
+            ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    companion object {
+        private val REQUIRED_PERMISSIONS = arrayOf(
+            Manifest.permission.CAMERA,
+            Manifest.permission.RECORD_AUDIO,
+        )
+    }
+}
+
+@Composable
+private fun VonageVideoChatApp(
+    uiState: VideoSessionUiState,
+    onApiKeyChanged: (String) -> Unit,
+    onSessionIdChanged: (String) -> Unit,
+    onTokenChanged: (String) -> Unit,
+    onConnectClicked: () -> Unit,
+    onDisconnectClicked: () -> Unit,
+) {
+    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = "Vonage Video Chat",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "Iteration 1 focuses on manual session configuration and local self preview through the Vonage Android SDK.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            PreviewCard(
+                publisher = uiState.publisher,
+                status = uiState.connectionLabel,
+                detail = uiState.statusMessage,
+                isBusy = uiState.isBusy,
+            )
+
+            CredentialsCard(
+                uiState = uiState,
+                onApiKeyChanged = onApiKeyChanged,
+                onSessionIdChanged = onSessionIdChanged,
+                onTokenChanged = onTokenChanged,
+                onConnectClicked = onConnectClicked,
+                onDisconnectClicked = onDisconnectClicked,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviewCard(
+    publisher: Publisher?,
+    status: String,
+    detail: String?,
+    isBusy: Boolean,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Local Preview",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (isBusy) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(320.dp),
+                shape = RoundedCornerShape(20.dp),
+                tonalElevation = 2.dp,
+            ) {
+                if (publisher == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF111827)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Connect to a session to start the camera preview.",
+                            modifier = Modifier.padding(24.dp),
+                            textAlign = TextAlign.Center,
+                            color = Color.White,
+                        )
+                    }
+                } else {
+                    PublisherPreview(publisher = publisher)
+                }
+            }
+
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (!detail.isNullOrBlank()) {
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PublisherPreview(publisher: Publisher) {
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { context ->
+            FrameLayout(context)
+        },
+        update = { container ->
+            val previewView = publisher.view
+            configurePreviewView(previewView)
+            (previewView.parent as? ViewGroup)?.removeView(previewView)
+            if (container.childCount > 0) {
+                container.removeAllViews()
+            }
+            container.addView(
+                previewView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+        },
+    )
+}
+
+private fun configurePreviewView(view: View) {
+    if (view is GLSurfaceView) {
+        view.setZOrderOnTop(false)
+    }
+}
+
+@Composable
+private fun CredentialsCard(
+    uiState: VideoSessionUiState,
+    onApiKeyChanged: (String) -> Unit,
+    onSessionIdChanged: (String) -> Unit,
+    onTokenChanged: (String) -> Unit,
+    onConnectClicked: () -> Unit,
+    onDisconnectClicked: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Session Configuration",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+
+            OutlinedTextField(
+                value = uiState.apiKey,
+                onValueChange = onApiKeyChanged,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Vonage API Key") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    keyboardType = KeyboardType.Text,
+                ),
+            )
+
+            OutlinedTextField(
+                value = uiState.sessionId,
+                onValueChange = onSessionIdChanged,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Session ID") },
+                minLines = 3,
+                maxLines = 5,
+            )
+
+            OutlinedTextField(
+                value = uiState.token,
+                onValueChange = onTokenChanged,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Token") },
+                minLines = 4,
+                maxLines = 8,
+            )
+
+            Text(
+                text = "Generate the session ID and token outside the app. Keep the private key and any API secret on the server side only.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = onConnectClicked,
+                    enabled = !uiState.isBusy && !uiState.isConnected,
+                ) {
+                    Text("Connect")
+                }
+
+                TextButton(
+                    onClick = onDisconnectClicked,
+                    enabled = uiState.isConnected || uiState.publisher != null,
+                ) {
+                    Text("Disconnect")
+                }
+            }
+        }
+    }
+}
+
