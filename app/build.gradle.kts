@@ -1,6 +1,19 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+}
+
+val repoEnv = Properties().apply {
+    val envFile = rootProject.file(".env")
+    if (envFile.exists()) {
+        envFile.inputStream().use(::load)
+    }
+}
+
+fun readEnv(name: String): String {
+    return repoEnv.getProperty(name)?.trim().orEmpty()
 }
 
 android {
@@ -18,6 +31,10 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
+
+        buildConfigField("String", "VONAGE_APPLICATION_ID", "\"${readEnv("VONAGE_APPLICATION_ID")}\"")
+        buildConfigField("String", "VONAGE_SESSION_ID", "\"${readEnv("VONAGE_SESSION_ID")}\"")
+        buildConfigField("String", "VONAGE_TOKEN", "\"${readEnv("VONAGE_TOKEN")}\"")
     }
 
     buildTypes {
