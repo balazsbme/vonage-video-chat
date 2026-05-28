@@ -59,6 +59,21 @@ class VideoSessionViewModel(application: Application) :
             return
         }
 
+        val credentialCheck = VideoSessionCredentialValidator.validate(
+            applicationId = applicationId,
+            sessionId = sessionId,
+            token = token,
+        )
+        if (!credentialCheck.isValid) {
+            mutableUiState.update {
+                it.copy(
+                    connectionLabel = "Credential mismatch",
+                    statusMessage = credentialCheck.message,
+                )
+            }
+            return
+        }
+
         disconnectInternal(resetState = false)
 
         val publisher = Publisher.Builder(getApplication())
