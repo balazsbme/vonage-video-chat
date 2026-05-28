@@ -39,11 +39,16 @@ Do not embed the Vonage private key or any API secret in the Android application
 
 The private key and token-generation flow belong on a server or other trusted backend, not in the mobile client.
 
-## One-time session/token generation script
+## Server-side verification workflow
 
-This repo includes a small Node helper under [`scripts/generate-video-session.js`](./scripts/generate-video-session.js) that follows the Vonage server-side flow: authenticate with `applicationId` + private key, create a session, then generate a client token for that session.
+This repo includes two small Node helpers under [`scripts/`](./scripts):
 
-The script depends on the current Vonage Node packages:
+- [`generate-video-session.js`](./scripts/generate-video-session.js)
+  Creates a fresh Vonage Video session and generates a client token for it.
+- [`verify-video-credentials.js`](./scripts/verify-video-credentials.js)
+  Verifies the basic credential shape, can create a session only, can generate a token only, and can confirm that `applicationId`, `sessionId`, and `token` all agree.
+
+They depend on the current Vonage Node packages:
 
 - `@vonage/auth`
 - `@vonage/video`
@@ -74,7 +79,71 @@ VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
 npm run generate-session -- --json
 ```
 
+### Step-by-step checks
+
+1. Basic sanity and consistency for an existing credential set:
+
+```bash
+cd scripts
+npm run verify-credentials -- \
+  --check consistency \
+  --credentials-json /absolute/path/to/vonage-session.json
+```
+
+2. Session creation only, to prove the application ID + private key path work:
+
+```bash
+cd scripts
+VONAGE_APPLICATION_ID="your-application-id" \
+VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
+npm run verify-credentials -- --check session
+```
+
+3. Token generation only, against an existing session ID:
+
+```bash
+cd scripts
+VONAGE_APPLICATION_ID="your-application-id" \
+VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
+npm run verify-credentials -- \
+  --check token \
+  --session-id "your-session-id"
+```
+
+4. End-to-end local probe:
+
+```bash
+cd scripts
+VONAGE_APPLICATION_ID="your-application-id" \
+VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
+npm run verify-credentials -- --check all --json
+```
+
+This last command does four things locally without involving Android:
+
+- validates that the application ID looks like a Vonage application UUID
+- creates a fresh session using the server SDK
+- generates a token using the same server credentials
+- decodes the token payload and verifies that `application_id` and `session_id` match
+
 The private key is intentionally not stored in this repository. `.gitignore` excludes common local script secrets such as `scripts/*.pem` and `scripts/.env`.
+
+## Android-specific notes
+
+Vonage's current session guide uses the application ID, session ID, and token triple when initializing the Android `Session.Builder(...)` client flow. See the current guide: <https://developer.vonage.com/en/video/guides/joining-session>
+
+Current Vonage best-practice docs also explicitly treat the application ID as public, and keep session creation plus token generation on the server side only. See: <https://developer.vonage.com/en/video/video-best-practices>
+
+This app now does a local preflight before calling `session.connect(token)`:
+
+- validates that the application ID looks like a UUID
+- validates that the token decodes as JWT
+- checks that token `application_id` matches the application ID field
+- checks that token `session_id` matches the session ID field
+- rejects expired tokens
+- rejects `subscriber` tokens, because this app always tries to publish the local camera preview
+
+If Android still reports a session error after those checks pass, the next thing to trust is the server-side script output, not the mobile UI. Prove session creation and token generation in `scripts/` first, then retry with those exact values in the app.
 
 ## Build requirements
 

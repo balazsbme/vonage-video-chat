@@ -46,6 +46,17 @@ Options:
 `);
 }
 
+function normalizeEnumOption(rawValue, validValues, optionName) {
+  const normalized = (rawValue || '').trim().toLowerCase();
+  if (!validValues.includes(normalized)) {
+    throw new Error(
+      `Invalid ${optionName}: "${rawValue}". Expected one of: ${validValues.join(', ')}`,
+    );
+  }
+
+  return normalized;
+}
+
 function resolvePrivateKeySource(rawValue) {
   if (!rawValue) {
     return null;
@@ -91,8 +102,8 @@ async function main() {
   const video = new Video(credentials);
 
   const session = await video.createSession({
-    mediaMode: (args['media-mode'] || 'routed').toUpperCase(),
-    archiveMode: (args['archive-mode'] || 'manual').toUpperCase(),
+    mediaMode: normalizeEnumOption(args['media-mode'] || 'routed', ['routed', 'relayed'], 'media mode'),
+    archiveMode: normalizeEnumOption(args['archive-mode'] || 'manual', ['manual', 'always'], 'archive mode'),
   });
 
   const tokenOptions = {};

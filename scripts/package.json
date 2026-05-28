@@ -4,7 +4,8 @@
   "version": "1.0.0",
   "description": "One-off helper scripts for generating Vonage Video sessions and client tokens.",
   "scripts": {
-    "generate-session": "node generate-video-session.js"
+    "generate-session": "node generate-video-session.js",
+    "verify-credentials": "node verify-video-credentials.js"
   },
   "dependencies": {
     "@vonage/auth": "^1.15.0",
