@@ -2,7 +2,6 @@ package com.vonage.takehome.videochat
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import com.opentok.android.BaseVideoRenderer
 import com.opentok.android.OpentokError
 import com.opentok.android.Publisher
@@ -27,6 +26,7 @@ class VideoSessionViewModel(application: Application) :
     private var session: Session? = null
     private var publisher: Publisher? = null
     private var subscriber: Subscriber? = null
+    private var disconnectRequested = false
 
     fun updateApplicationId(value: String) {
         mutableUiState.update { it.copy(applicationId = value) }
@@ -53,7 +53,7 @@ class VideoSessionViewModel(application: Application) :
             mutableUiState.update {
                 it.copy(
                     connectionLabel = "Missing configuration",
-                    statusMessage = "Application ID, session ID, and token are all required.",
+                    statusMessage = "Application ID, session ID, and token are all required. Add them to .env or paste them into the form.",
                 )
             }
             return
@@ -96,12 +96,15 @@ class VideoSessionViewModel(application: Application) :
 
         this.publisher = publisher
         this.session = session
+        disconnectRequested = false
 
         mutableUiState.update {
             it.copy(
                 publisher = publisher,
                 isBusy = true,
                 isConnected = false,
+                isMuted = false,
+                isVideoEnabled = true,
                 connectionLabel = "Connecting",
                 statusMessage = "Connecting to the Vonage session and preparing local publishing.",
             )
@@ -111,7 +114,36 @@ class VideoSessionViewModel(application: Application) :
     }
 
     fun disconnect() {
+        disconnectRequested = true
         disconnectInternal(resetState = true)
+    }
+
+    fun toggleMute() {
+        val currentPublisher = publisher ?: return
+        val nextMuted = !uiState.value.isMuted
+        currentPublisher.publishAudio = !nextMuted
+        mutableUiState.update {
+            it.copy(
+                isMuted = nextMuted,
+                statusMessage = if (nextMuted) "Microphone muted." else "Microphone unmuted.",
+            )
+        }
+    }
+
+    fun toggleVideo() {
+        val currentPublisher = publisher ?: return
+        val nextVideoEnabled = !uiState.value.isVideoEnabled
+        currentPublisher.publishVideo = nextVideoEnabled
+        mutableUiState.update {
+            it.copy(
+                isVideoEnabled = nextVideoEnabled,
+                statusMessage = if (nextVideoEnabled) {
+                    "Camera enabled."
+                } else {
+                    "Camera disabled. You remain connected with audio only."
+                },
+            )
+        }
     }
 
     fun onMissingPermissions() {
@@ -158,11 +190,14 @@ class VideoSessionViewModel(application: Application) :
                 isBusy = false,
                 isConnected = false,
                 connectionLabel = "Disconnected",
-                statusMessage = "Session disconnected.",
-                publisher = publisher,
+                statusMessage = if (disconnectRequested) "Call ended." else "Session disconnected unexpectedly.",
+                isMuted = false,
+                isVideoEnabled = true,
+                publisher = null,
                 subscriber = null,
             )
         }
+        disconnectRequested = false
     }
 
     override fun onError(session: Session, opentokError: OpentokError) {
@@ -171,7 +206,7 @@ class VideoSessionViewModel(application: Application) :
                 isBusy = false,
                 isConnected = false,
                 connectionLabel = "Session error",
-                statusMessage = opentokError.message,
+                statusMessage = "Failed to connect or stay connected: ${opentokError.message}",
             )
         }
     }
@@ -218,7 +253,7 @@ class VideoSessionViewModel(application: Application) :
             it.copy(
                 subscriber = null,
                 connectionLabel = "Connected",
-                statusMessage = "Remote stream ended. Local preview is still live.",
+                statusMessage = "Remote participant disconnected unexpectedly. Local preview is still live.",
             )
         }
     }
@@ -307,10 +342,12 @@ class VideoSessionViewModel(application: Application) :
                 it.copy(
                     isBusy = false,
                     isConnected = false,
+                    isMuted = false,
+                    isVideoEnabled = true,
                     publisher = null,
                     subscriber = null,
                     connectionLabel = "Idle",
-                    statusMessage = "Demo credentials are prefilled. Edit them if needed, then connect.",
+                    statusMessage = "Add Vonage credentials to the repo-root .env file or paste them below, then connect.",
                 )
             }
         } else {
@@ -318,6 +355,8 @@ class VideoSessionViewModel(application: Application) :
                 it.copy(
                     isBusy = false,
                     isConnected = false,
+                    isMuted = false,
+                    isVideoEnabled = true,
                     publisher = null,
                     subscriber = null,
                 )

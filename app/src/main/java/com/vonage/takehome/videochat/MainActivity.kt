@@ -28,8 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -93,6 +95,8 @@ class MainActivity : ComponentActivity() {
                             permissionLauncher.launch(REQUIRED_PERMISSIONS)
                         }
                     },
+                    onToggleMuteClicked = viewModel::toggleMute,
+                    onToggleVideoClicked = viewModel::toggleVideo,
                     onDisconnectClicked = viewModel::disconnect,
                 )
             }
@@ -135,6 +139,8 @@ private fun VonageVideoChatApp(
     onSessionIdChanged: (String) -> Unit,
     onTokenChanged: (String) -> Unit,
     onConnectClicked: () -> Unit,
+    onToggleMuteClicked: () -> Unit,
+    onToggleVideoClicked: () -> Unit,
     onDisconnectClicked: () -> Unit,
 ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -185,6 +191,8 @@ private fun VonageVideoChatApp(
                 onSessionIdChanged = onSessionIdChanged,
                 onTokenChanged = onTokenChanged,
                 onConnectClicked = onConnectClicked,
+                onToggleMuteClicked = onToggleMuteClicked,
+                onToggleVideoClicked = onToggleVideoClicked,
                 onDisconnectClicked = onDisconnectClicked,
             )
         }
@@ -331,6 +339,8 @@ private fun CredentialsCard(
     onSessionIdChanged: (String) -> Unit,
     onTokenChanged: (String) -> Unit,
     onConnectClicked: () -> Unit,
+    onToggleMuteClicked: () -> Unit,
+    onToggleVideoClicked: () -> Unit,
     onDisconnectClicked: () -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -375,24 +385,52 @@ private fun CredentialsCard(
             )
 
             Text(
-                text = "These demo defaults are embedded for convenience only. Keep the private key and token generation on a trusted backend.",
+                text = "Credentials can be loaded from the repo-root .env file at build time or pasted here at runtime. Keep the private key and token generation on a trusted backend.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Button(
                     onClick = onConnectClicked,
                     enabled = !uiState.isBusy && !uiState.isConnected,
+                    modifier = Modifier.weight(1f),
                 ) {
                     Text("Connect")
                 }
 
                 TextButton(
                     onClick = onDisconnectClicked,
-                    enabled = uiState.isConnected || uiState.publisher != null,
+                    enabled = uiState.isConnected || uiState.publisher != null || uiState.isBusy,
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Text("Disconnect")
+                    Text("End Call")
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = onToggleMuteClicked,
+                    enabled = uiState.isConnected && uiState.publisher != null,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                ) {
+                    Text(if (uiState.isMuted) "Unmute" else "Mute")
+                }
+
+                FilledTonalButton(
+                    onClick = onToggleVideoClicked,
+                    enabled = uiState.isConnected && uiState.publisher != null,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                ) {
+                    Text(if (uiState.isVideoEnabled) "Video Off" else "Video On")
                 }
             }
         }

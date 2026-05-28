@@ -1,173 +1,117 @@
 # Vonage Android Video Chat Take-Home
 
-This repository contains the first iteration of a simple Kotlin Android app that wires the Vonage Video API Android SDK into a minimal Jetpack Compose UI.
+This repository contains a simple native Android video chat app built with Kotlin, Jetpack Compose, and the Vonage Video Android SDK. It connects one device into a Vonage session, publishes the local camera/microphone stream, and renders the first remote participant that joins the same session.
 
-## Scope of iteration 1
+## Features
 
-- Kotlin Android app with a standard Gradle/Android Studio project layout
-- Jetpack Compose UI for editable session configuration
-- Vonage/OpenTok Android SDK integration
-- Session connect/disconnect flow
-- Local self preview publishing path
-- Single remote subscriber rendering path
+- Join a Vonage Video session with application ID, session ID, and token
+- Display the local camera preview
+- Display the first remote participant stream
+- Mute and unmute the local microphone during a call
+- Enable and disable the local camera during a call
+- End the call cleanly from the UI
+- Show connection, reconnection, disconnection, permission, and credential validation states
 
-The goal here is a clean, maintainable base that proves session setup, local publishing, and a minimal one-subscriber remote render path.
+## Setup
 
-## Credentials and security
+### 1. Add credentials
 
-The app expects three values at runtime:
+Create a repo-root `.env` file from the checked-in example:
 
-- `Application ID`
-- `Session ID`
-- `Token`
+```bash
+cp .env.example .env
+```
 
-The Android SDK `Session.Builder(context, apiKey, sessionId)` parameter name is legacy OpenTok naming. When you use a Vonage application instead of an older OpenTok project, pass the Vonage application UUID in that slot.
+Fill it with values generated outside the app:
 
-This repo currently ships with baked-in demo defaults for local testing:
+```dotenv
+VONAGE_APPLICATION_ID=your-vonage-application-id
+VONAGE_SESSION_ID=your-session-id
+VONAGE_TOKEN=your-token
+```
 
-- `Application ID`: `83e598aa-d225-48be-8296-e131a64839ca`
-- A matching `Session ID`
-- A matching `Token`
+The app reads these values at build time into `BuildConfig`. The `.env` file is intentionally ignored by git. Hard-coding session credentials is acceptable for this exercise, but they should not be committed. Do not commit your Vonage private key or any server-side signing secret.
 
-Those values remain editable in the UI, but they should be treated as demo-only convenience defaults.
+If you prefer, you can leave `.env` blank and paste the three values directly into the app UI at runtime.
 
-Generate real `Session ID` and `Token` values outside the app using Vonage server-side tooling or the Vonage dashboard test flow.
+### 2. Generate a session and token
 
-When you are using the Vonage application-ID flow shown here, the Android client does not use a legacy OpenTok API key. The `Session.Builder(context, apiKey, sessionId)` argument name is historical SDK naming only, and this app passes the Vonage application UUID in that slot.
-
-Do not embed the Vonage private key or any API secret in the Android application.
-
-The private key and token-generation flow belong on a server or other trusted backend, not in the mobile client.
-
-## Server-side verification workflow
-
-This repo includes two small Node helpers under [`scripts/`](./scripts):
-
-- [`generate-video-session.js`](./scripts/generate-video-session.js)
-  Creates a fresh Vonage Video session and generates a client token for it.
-- [`verify-video-credentials.js`](./scripts/verify-video-credentials.js)
-  Verifies the basic credential shape, can create a session only, can generate a token only, and can confirm that `applicationId`, `sessionId`, and `token` all agree.
-
-They depend on the current Vonage Node packages:
-
-- `@vonage/auth`
-- `@vonage/video`
-
-Install them locally when you need the script:
+This repo includes small Node helpers under [`scripts/`](./scripts) for server-side credential generation and validation:
 
 ```bash
 cd scripts
 npm install
 ```
 
-Run it with either flags or environment variables:
+Create a fresh session and token:
 
 ```bash
-cd scripts
-npm run generate-session -- \
-  --application-id "$VONAGE_APPLICATION_ID" \
-  --private-key /absolute/path/to/private.key \
-  --json
-```
-
-Equivalent environment-variable usage:
-
-```bash
-cd scripts
 VONAGE_APPLICATION_ID="your-application-id" \
 VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
 npm run generate-session -- --json
 ```
 
-### Step-by-step checks
-
-1. Basic sanity and consistency for an existing credential set:
+Validate an existing credential set:
 
 ```bash
-cd scripts
-npm run verify-credentials -- \
-  --check consistency \
-  --credentials-json /absolute/path/to/vonage-session.json
-```
-
-2. Session creation only, to prove the application ID + private key path work:
-
-```bash
-cd scripts
-VONAGE_APPLICATION_ID="your-application-id" \
-VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
-npm run verify-credentials -- --check session
-```
-
-3. Token generation only, against an existing session ID:
-
-```bash
-cd scripts
-VONAGE_APPLICATION_ID="your-application-id" \
-VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
-npm run verify-credentials -- \
-  --check token \
-  --session-id "your-session-id"
-```
-
-4. End-to-end local probe:
-
-```bash
-cd scripts
 VONAGE_APPLICATION_ID="your-application-id" \
 VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
 npm run verify-credentials -- --check all --json
 ```
 
-This last command does four things locally without involving Android:
+### 3. Build and run
 
-- validates that the application ID looks like a Vonage application UUID
-- creates a fresh session using the server SDK
-- generates a token using the same server credentials
-- decodes the token payload and verifies that `application_id` and `session_id` match
-
-The private key is intentionally not stored in this repository. `.gitignore` excludes common local script secrets such as `scripts/*.pem` and `scripts/.env`.
-
-## Android-specific notes
-
-Vonage's current session guide uses the application ID, session ID, and token triple when initializing the Android `Session.Builder(...)` client flow. See the current guide: <https://developer.vonage.com/en/video/guides/joining-session>
-
-Current Vonage best-practice docs also explicitly treat the application ID as public, and keep session creation plus token generation on the server side only. See: <https://developer.vonage.com/en/video/video-best-practices>
-
-This app now does a local preflight before calling `session.connect(token)`:
-
-- validates that the application ID looks like a UUID
-- validates that the token decodes as JWT
-- checks that token `application_id` matches the application ID field
-- checks that token `session_id` matches the session ID field
-- rejects expired tokens
-- rejects `subscriber` tokens, because this app always tries to publish the local camera preview
-
-If Android still reports a session error after those checks pass, the next thing to trust is the server-side script output, not the mobile UI. Prove session creation and token generation in `scripts/` first, then retry with those exact values in the app.
-
-## Build requirements
+Requirements:
 
 - Android Studio Jellyfish or newer
 - JDK 17
 - Android SDK Platform 34
 - Android SDK Build-Tools 34.x or newer
+- Physical Android device recommended for camera/microphone testing
 
-## Running the app
+Build the debug APK:
 
-1. Open the project in Android Studio.
-2. Let Gradle sync and install any missing Android SDK components.
-3. Run the app on a physical Android device with camera and microphone access.
-4. Review or edit the default Vonage application ID, session ID, and token in the app.
-5. Tap `Connect`.
+```bash
+./gradlew assembleDebug
+```
 
-If the credentials are valid and permissions are granted, the app connects to the session, publishes the local preview, and subscribes to the first remote stream it receives.
+Run the app from Android Studio or install the generated debug APK from `app/build/outputs/apk/debug/`.
 
-## Validation target
+## How to test
 
-The intended iteration-1 validation path is:
+### Single-device sanity check
 
-- Gradle sync completes
-- `./gradlew assembleDebug` succeeds
-- A debug APK is produced under `app/build/outputs/apk/debug/`
+1. Build and launch the app.
+2. Grant camera and microphone permissions.
+3. Confirm the local preview appears after tapping `Connect`.
+4. Tap `Mute` and confirm the button changes to `Unmute`.
+5. Tap `Video Off` and confirm the local preview stops publishing video.
+6. Tap `Video On` and confirm video publishing resumes.
+7. Tap `End Call` and confirm the status changes to `Call ended`.
 
-If a local build cannot be completed in the current environment, document the blocker and keep the project build-oriented rather than hiding the issue.
+### Two-device call validation
+
+1. Install the same build on two devices.
+2. Use the same application ID and session ID on both devices.
+3. Generate a valid publisher token for each device.
+4. Connect device A and verify its local preview appears.
+5. Connect device B and verify each device shows the other participant in the remote preview card.
+6. Mute or disable video on one device and verify the call remains connected.
+7. End the call on one device and verify the other device shows a remote participant disconnect message.
+
+## Architecture Overview
+
+The app keeps session state in [`VideoSessionViewModel`](./app/src/main/java/com/vonage/takehome/videochat/VideoSessionViewModel.kt), which owns the Vonage `Session`, `Publisher`, and `Subscriber` objects and translates SDK callbacks into a simple UI state model. [`VideoSessionUiState`](./app/src/main/java/com/vonage/takehome/videochat/VideoSessionUiState.kt) is the single source of truth for the Compose UI, including connection labels, error text, and call-control state. [`MainActivity`](./app/src/main/java/com/vonage/takehome/videochat/MainActivity.kt) handles permissions and renders the Compose surface, while the actual SDK video views are bridged into Compose with `AndroidView`. Credential shape validation lives in [`VideoSessionCredentialValidator`](./app/src/main/java/com/vonage/takehome/videochat/VideoSessionCredentialValidator.kt) so obviously bad or mismatched values are rejected before `session.connect(...)`.
+
+## Assumptions and decisions
+
+- The app subscribes to the first remote stream only, because the take-home asks for a simple two-person video chat.
+- Session creation and token generation stay outside the Android client.
+- The Vonage application ID is treated as public client configuration; the private key is never used on-device.
+- The app fails fast on mismatched or expired credentials before attempting to connect.
+
+## Known issues and limitations
+
+- Full two-device validation has not yet been completed in this repository state.
+- The app does not yet persist the edited credential fields across app restarts.
+- The UI is intentionally minimal and optimized for clarity over production polish.
