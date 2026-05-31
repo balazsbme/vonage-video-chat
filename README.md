@@ -27,36 +27,32 @@ Fill it with values generated outside the app:
 ```dotenv
 VONAGE_APPLICATION_ID=your-vonage-application-id
 VONAGE_SESSION_ID=your-session-id
-VONAGE_TOKEN=your-token
 ```
 
-The app reads these values at build time into `BuildConfig`. The `.env` file is intentionally ignored by git. Hard-coding session credentials is acceptable for this exercise, but they should not be committed. Do not commit your Vonage private key or any server-side signing secret.
+The app reads the application ID and session ID at build time into `BuildConfig`. The client token is intentionally not baked into the APK, so it must be pasted into the app at runtime. The `.env` file is intentionally ignored by git. Keep token generation on a trusted backend, and do not commit your Vonage private key or any server-side signing secret.
 
 If you prefer, you can leave `.env` blank and paste the three values directly into the app UI at runtime.
 
 ### 2. Generate a session and token
 
-This repo includes small Node helpers under [`scripts/`](./scripts) for server-side credential generation and validation:
-
-```bash
-cd scripts
-npm install
-```
+This repo includes small Python helpers under [`scripts/`](./scripts) for server-side credential generation and validation. They use `requests` and `PyJWT`, which are already available in the build environment used for this take-home.
 
 Create a fresh session and token:
 
 ```bash
+cd scripts
 VONAGE_APPLICATION_ID="your-application-id" \
 VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
-npm run generate-session -- --json
+python3 generate_video_session.py --json
 ```
 
 Validate an existing credential set:
 
 ```bash
+cd scripts
 VONAGE_APPLICATION_ID="your-application-id" \
 VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
-npm run verify-credentials -- --check all --json
+python3 verify_video_credentials.py --check all --json
 ```
 
 ### 3. Build and run
@@ -95,13 +91,13 @@ Run the app from Android Studio or install the generated debug APK from `app/bui
 2. Use the same application ID and session ID on both devices.
 3. Generate a valid publisher token for each device.
 4. Connect device A and verify its local preview appears.
-5. Connect device B and verify each device shows the other participant in the remote preview card.
+5. Connect device B and verify each device shows the other participant on the main stage while its own camera remains in the smaller corner overlay.
 6. Mute or disable video on one device and verify the call remains connected.
 7. End the call on one device and verify the other device shows a remote participant disconnect message.
 
 ## Architecture Overview
 
-The app keeps session state in [`VideoSessionViewModel`](./app/src/main/java/com/vonage/takehome/videochat/VideoSessionViewModel.kt), which owns the Vonage `Session`, `Publisher`, and `Subscriber` objects and translates SDK callbacks into a simple UI state model. [`VideoSessionUiState`](./app/src/main/java/com/vonage/takehome/videochat/VideoSessionUiState.kt) is the single source of truth for the Compose UI, including connection labels, error text, and call-control state. [`MainActivity`](./app/src/main/java/com/vonage/takehome/videochat/MainActivity.kt) handles permissions and renders the Compose surface, while the actual SDK video views are bridged into Compose with `AndroidView`. Credential shape validation lives in [`VideoSessionCredentialValidator`](./app/src/main/java/com/vonage/takehome/videochat/VideoSessionCredentialValidator.kt) so obviously bad or mismatched values are rejected before `session.connect(...)`.
+The app keeps session state in [`VideoSessionViewModel`](./app/src/main/java/com/vonage/takehome/videochat/VideoSessionViewModel.kt), which owns the Vonage `Session`, `Publisher`, and `Subscriber` objects and translates SDK callbacks into a simple UI state model. [`VideoSessionUiState`](./app/src/main/java/com/vonage/takehome/videochat/VideoSessionUiState.kt) is the single source of truth for the Compose UI, including connection labels, toast events, status detail, advanced-config visibility, and call-control state. [`MainActivity`](./app/src/main/java/com/vonage/takehome/videochat/MainActivity.kt) handles permissions, shows short Android toasts for error events, and renders the Compose surface, while the actual SDK video views are bridged into Compose with `AndroidView`. Credential shape validation lives in [`VideoSessionCredentialValidator`](./app/src/main/java/com/vonage/takehome/videochat/VideoSessionCredentialValidator.kt) so obviously bad or mismatched values are rejected before `session.connect(...)`.
 
 ## Assumptions and decisions
 

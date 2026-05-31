@@ -40,6 +40,14 @@ class VideoSessionViewModel(application: Application) :
         mutableUiState.update { it.copy(token = value) }
     }
 
+    fun setAdvancedConfigurationExpanded(expanded: Boolean) {
+        mutableUiState.update { it.copy(isAdvancedConfigurationExpanded = expanded) }
+    }
+
+    fun onToastShown() {
+        mutableUiState.update { it.copy(toastMessage = null) }
+    }
+
     fun connect() {
         val snapshot = uiState.value
         if (snapshot.isBusy) {
@@ -50,12 +58,11 @@ class VideoSessionViewModel(application: Application) :
         val sessionId = snapshot.sessionId.trim()
         val token = snapshot.token.trim()
         if (applicationId.isBlank() || sessionId.isBlank() || token.isBlank()) {
-            mutableUiState.update {
-                it.copy(
-                    connectionLabel = "Missing configuration",
-                    statusMessage = "Application ID, session ID, and token are all required. Add them to .env or paste them into the form.",
-                )
-            }
+            reportError(
+                label = "Missing configuration",
+                toastMessage = "Credentials required.",
+                detail = "Application ID, session ID, and token are all required. Application ID and session ID can come from the repo-root .env file, but the token must be pasted into the app at runtime.",
+            )
             return
         }
 
@@ -65,12 +72,11 @@ class VideoSessionViewModel(application: Application) :
             token = token,
         )
         if (!credentialCheck.isValid) {
-            mutableUiState.update {
-                it.copy(
-                    connectionLabel = "Credential mismatch",
-                    statusMessage = credentialCheck.message,
-                )
-            }
+            reportError(
+                label = "Credential mismatch",
+                toastMessage = "Credential mismatch.",
+                detail = credentialCheck.message ?: "The supplied Vonage credentials do not match.",
+            )
             return
         }
 
@@ -107,6 +113,7 @@ class VideoSessionViewModel(application: Application) :
                 isVideoEnabled = true,
                 connectionLabel = "Connecting",
                 statusMessage = "Connecting to the Vonage session and preparing local publishing.",
+                toastMessage = null,
             )
         }
 
@@ -147,12 +154,11 @@ class VideoSessionViewModel(application: Application) :
     }
 
     fun onMissingPermissions() {
-        mutableUiState.update {
-            it.copy(
-                connectionLabel = "Permissions required",
-                statusMessage = "Camera and microphone access are required for local preview.",
-            )
-        }
+        reportError(
+            label = "Permissions required",
+            toastMessage = "Camera and microphone permissions are required.",
+            detail = "Camera and microphone access are required before the app can start the local preview and join the call.",
+        )
     }
 
     fun onHostPaused() {
@@ -201,14 +207,11 @@ class VideoSessionViewModel(application: Application) :
     }
 
     override fun onError(session: Session, opentokError: OpentokError) {
-        mutableUiState.update {
-            it.copy(
-                isBusy = false,
-                isConnected = false,
-                connectionLabel = "Session error",
-                statusMessage = "Failed to connect or stay connected: ${opentokError.message}",
-            )
-        }
+        reportError(
+            label = "Session error",
+            toastMessage = "Session error.",
+            detail = "Failed to connect or stay connected: ${opentokError.message}",
+        )
     }
 
     override fun onStreamReceived(session: Session, stream: Stream) {
@@ -299,14 +302,11 @@ class VideoSessionViewModel(application: Application) :
     }
 
     override fun onError(publisherKit: PublisherKit, opentokError: OpentokError) {
-        mutableUiState.update {
-            it.copy(
-                isBusy = false,
-                isConnected = false,
-                connectionLabel = "Publisher error",
-                statusMessage = opentokError.message,
-            )
-        }
+        reportError(
+            label = "Publisher error",
+            toastMessage = "Publisher error.",
+            detail = opentokError.message ?: "The local publisher failed.",
+        )
     }
 
     private fun disconnectInternal(resetState: Boolean) {
@@ -347,7 +347,7 @@ class VideoSessionViewModel(application: Application) :
                     publisher = null,
                     subscriber = null,
                     connectionLabel = "Idle",
-                    statusMessage = "Add Vonage credentials to the repo-root .env file or paste them below, then connect.",
+                    statusMessage = "Add the Vonage token below, then connect. Application ID and session ID are tucked under advanced configuration.",
                 )
             }
         } else {
@@ -361,6 +361,23 @@ class VideoSessionViewModel(application: Application) :
                     subscriber = null,
                 )
             }
+        }
+    }
+
+    private fun reportError(
+        label: String,
+        toastMessage: String,
+        detail: String,
+    ) {
+        mutableUiState.update { state ->
+            state.copy(
+                isBusy = false,
+                isConnected = false,
+                connectionLabel = label,
+                statusMessage = detail,
+                toastMessage = toastMessage,
+                toastMessageNonce = state.toastMessageNonce + 1L,
+            )
         }
     }
 }

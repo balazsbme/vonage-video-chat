@@ -7,22 +7,26 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -52,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.opentok.android.BaseVideoRenderer
 import com.opentok.android.Publisher
 import com.opentok.android.Subscriber
 
@@ -83,11 +87,18 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                LaunchedEffect(uiState.toastMessageNonce) {
+                    val message = uiState.toastMessage ?: return@LaunchedEffect
+                    Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
+                    viewModel.onToastShown()
+                }
+
                 VonageVideoChatApp(
                     uiState = uiState,
                     onApplicationIdChanged = viewModel::updateApplicationId,
                     onSessionIdChanged = viewModel::updateSessionId,
                     onTokenChanged = viewModel::updateToken,
+                    onAdvancedConfigurationExpandedChanged = viewModel::setAdvancedConfigurationExpanded,
                     onConnectClicked = {
                         if (hasRequiredPermissions()) {
                             viewModel.connect()
@@ -138,6 +149,7 @@ private fun VonageVideoChatApp(
     onApplicationIdChanged: (String) -> Unit,
     onSessionIdChanged: (String) -> Unit,
     onTokenChanged: (String) -> Unit,
+    onAdvancedConfigurationExpandedChanged: (Boolean) -> Unit,
     onConnectClicked: () -> Unit,
     onToggleMuteClicked: () -> Unit,
     onToggleVideoClicked: () -> Unit,
@@ -158,31 +170,17 @@ private fun VonageVideoChatApp(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "A minimal Vonage Android client with editable demo credentials, local publish, and one remote subscriber.",
+                text = "A minimal Vonage Android client with a remote-first call stage, local overlay preview, and runtime token entry.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            PreviewCard(
-                title = "Local Preview",
+            CallStageCard(
                 publisher = uiState.publisher,
-                subscriber = null,
+                subscriber = uiState.subscriber,
                 status = uiState.connectionLabel,
                 detail = uiState.statusMessage,
                 isBusy = uiState.isBusy,
-            )
-
-            PreviewCard(
-                title = "Remote Subscriber",
-                publisher = null,
-                subscriber = uiState.subscriber,
-                status = if (uiState.subscriber == null) "Waiting for remote stream" else "Subscribed",
-                detail = if (uiState.subscriber == null) {
-                    "When another participant publishes into the same session, the first remote stream appears here."
-                } else {
-                    "Showing the first remote stream received from the session."
-                },
-                isBusy = false,
             )
 
             CredentialsCard(
@@ -190,6 +188,7 @@ private fun VonageVideoChatApp(
                 onApplicationIdChanged = onApplicationIdChanged,
                 onSessionIdChanged = onSessionIdChanged,
                 onTokenChanged = onTokenChanged,
+                onAdvancedConfigurationExpandedChanged = onAdvancedConfigurationExpandedChanged,
                 onConnectClicked = onConnectClicked,
                 onToggleMuteClicked = onToggleMuteClicked,
                 onToggleVideoClicked = onToggleVideoClicked,
@@ -200,8 +199,7 @@ private fun VonageVideoChatApp(
 }
 
 @Composable
-private fun PreviewCard(
-    title: String,
+private fun CallStageCard(
     publisher: Publisher?,
     subscriber: Subscriber?,
     status: String,
@@ -219,7 +217,7 @@ private fun PreviewCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = title,
+                    text = "Call Stage",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -231,7 +229,7 @@ private fun PreviewCard(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(320.dp),
+                    .height(360.dp),
                 shape = RoundedCornerShape(20.dp),
                 tonalElevation = 2.dp,
             ) {
@@ -243,20 +241,46 @@ private fun PreviewCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = if (title == "Local Preview") {
-                                "Connect to a session to start the camera preview."
-                            } else {
-                                "Connect and wait for another participant to publish."
-                            },
+                            text = "Connect to start the local preview. Once another participant joins, their video takes over the main stage and your camera stays in the corner overlay.",
                             modifier = Modifier.padding(24.dp),
                             textAlign = TextAlign.Center,
                             color = Color.White,
                         )
                     }
-                } else if (publisher != null) {
-                    PublisherPreview(publisher = publisher)
                 } else {
-                    SubscriberPreview(subscriber = checkNotNull(subscriber))
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        when {
+                            subscriber != null -> SubscriberPreview(
+                                subscriber = subscriber,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                            publisher != null -> PublisherPreview(
+                                publisher = publisher,
+                                modifier = Modifier.fillMaxSize(),
+                                isOverlay = false,
+                            )
+                        }
+
+                        if (publisher != null && subscriber != null) {
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(16.dp)
+                                    .width(132.dp)
+                                    .height(176.dp)
+                                    .clip(RoundedCornerShape(18.dp)),
+                                shape = RoundedCornerShape(18.dp),
+                                shadowElevation = 10.dp,
+                            ) {
+                                PublisherPreview(
+                                    publisher = publisher,
+                                    modifier = Modifier.fillMaxSize(),
+                                    isOverlay = true,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -277,15 +301,19 @@ private fun PreviewCard(
 }
 
 @Composable
-private fun PublisherPreview(publisher: Publisher) {
+private fun PublisherPreview(
+    publisher: Publisher,
+    modifier: Modifier,
+    isOverlay: Boolean,
+) {
     AndroidView(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier,
         factory = { context ->
             FrameLayout(context)
         },
         update = { container ->
             val previewView = publisher.view
-            configurePreviewView(previewView)
+            configurePreviewView(previewView, isOverlay)
             (previewView.parent as? ViewGroup)?.removeView(previewView)
             if (container.childCount > 0) {
                 container.removeAllViews()
@@ -302,15 +330,18 @@ private fun PublisherPreview(publisher: Publisher) {
 }
 
 @Composable
-private fun SubscriberPreview(subscriber: Subscriber) {
+private fun SubscriberPreview(
+    subscriber: Subscriber,
+    modifier: Modifier,
+) {
     AndroidView(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier,
         factory = { context ->
             FrameLayout(context)
         },
         update = { container ->
             val subscriberView = subscriber.view
-            configurePreviewView(subscriberView)
+            configurePreviewView(subscriberView, isOverlay = false)
             (subscriberView.parent as? ViewGroup)?.removeView(subscriberView)
             if (container.childCount > 0) {
                 container.removeAllViews()
@@ -326,9 +357,10 @@ private fun SubscriberPreview(subscriber: Subscriber) {
     )
 }
 
-private fun configurePreviewView(view: View) {
+private fun configurePreviewView(view: View, isOverlay: Boolean) {
     if (view is GLSurfaceView) {
-        view.setZOrderOnTop(false)
+        view.setZOrderOnTop(isOverlay)
+        view.setZOrderMediaOverlay(isOverlay)
     }
 }
 
@@ -338,6 +370,7 @@ private fun CredentialsCard(
     onApplicationIdChanged: (String) -> Unit,
     onSessionIdChanged: (String) -> Unit,
     onTokenChanged: (String) -> Unit,
+    onAdvancedConfigurationExpandedChanged: (Boolean) -> Unit,
     onConnectClicked: () -> Unit,
     onToggleMuteClicked: () -> Unit,
     onToggleVideoClicked: () -> Unit,
@@ -354,26 +387,45 @@ private fun CredentialsCard(
                 fontWeight = FontWeight.SemiBold,
             )
 
-            OutlinedTextField(
-                value = uiState.applicationId,
-                onValueChange = onApplicationIdChanged,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Vonage Application ID") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.None,
-                    keyboardType = KeyboardType.Text,
-                ),
-            )
+            TextButton(
+                onClick = {
+                    onAdvancedConfigurationExpandedChanged(!uiState.isAdvancedConfigurationExpanded)
+                },
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                Text(
+                    if (uiState.isAdvancedConfigurationExpanded) {
+                        "Hide application ID and session ID"
+                    } else {
+                        "Edit application ID and session ID"
+                    },
+                )
+            }
 
-            OutlinedTextField(
-                value = uiState.sessionId,
-                onValueChange = onSessionIdChanged,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Session ID") },
-                minLines = 3,
-                maxLines = 5,
-            )
+            AnimatedVisibility(visible = uiState.isAdvancedConfigurationExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = uiState.applicationId,
+                        onValueChange = onApplicationIdChanged,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Vonage Application ID") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.None,
+                            keyboardType = KeyboardType.Text,
+                        ),
+                    )
+
+                    OutlinedTextField(
+                        value = uiState.sessionId,
+                        onValueChange = onSessionIdChanged,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Session ID") },
+                        minLines = 3,
+                        maxLines = 5,
+                    )
+                }
+            }
 
             OutlinedTextField(
                 value = uiState.token,
@@ -385,7 +437,7 @@ private fun CredentialsCard(
             )
 
             Text(
-                text = "Credentials can be loaded from the repo-root .env file at build time or pasted here at runtime. Keep the private key and token generation on a trusted backend.",
+                text = "Application ID and session ID can be preloaded from the repo-root .env file. Tokens stay off-device and must be pasted into the app at runtime. Keep the private key and token generation on a trusted backend.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

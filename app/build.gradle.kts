@@ -34,7 +34,6 @@ android {
 
         buildConfigField("String", "VONAGE_APPLICATION_ID", "\"${readEnv("VONAGE_APPLICATION_ID")}\"")
         buildConfigField("String", "VONAGE_SESSION_ID", "\"${readEnv("VONAGE_SESSION_ID")}\"")
-        buildConfigField("String", "VONAGE_TOKEN", "\"${readEnv("VONAGE_TOKEN")}\"")
     }
 
     buildTypes {
