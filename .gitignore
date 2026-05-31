@@ -10,3 +10,5 @@
 /scripts/node_modules/
 /scripts/.env
 /scripts/*.pem
+__pycache__/
+*.pyc
