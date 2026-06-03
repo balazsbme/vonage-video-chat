@@ -52,6 +52,14 @@ VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
 python3 generate_video_session.py --json
 ```
 
+Generate a fresh token for the existing session already stored in the repo-root `.env`:
+
+```bash
+cd scripts
+VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
+python3 generate_token_for_env_session.py --json
+```
+
 Validate an existing credential set:
 
 ```bash
