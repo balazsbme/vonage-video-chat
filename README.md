@@ -14,6 +14,12 @@ This repository contains a simple native Android video chat app built with Kotli
 
 ## Setup
 
+### Tooling conventions
+
+- Gradle versions and dependency coordinates are centralized in [`gradle/libs.versions.toml`](./gradle/libs.versions.toml), matching the version-catalog style used in the current Vonage Android sample repo.
+- The Android client now depends on `com.vonage:client-sdk-video`, which is the current Vonage Maven coordinate used by the reference samples. The runtime SDK APIs used by this app remain the same.
+- Secret handling is unchanged: the app still reads only application/session IDs from `.env` at build time, and the token still has to be supplied at runtime.
+
 ### 1. Add credentials
 
 Create a repo-root `.env` file from the checked-in example:
@@ -71,6 +77,12 @@ Build the debug APK:
 ./gradlew assembleDebug
 ```
 
+Run local JVM tests:
+
+```bash
+./gradlew testDebugUnitTest
+```
+
 Run the app from Android Studio or install the generated debug APK from `app/build/outputs/apk/debug/`.
 
 ## How to test
@@ -105,6 +117,7 @@ The app keeps session state in [`VideoSessionViewModel`](./app/src/main/java/com
 - Session creation and token generation stay outside the Android client.
 - The Vonage application ID is treated as public client configuration; the private key is never used on-device.
 - The app fails fast on mismatched or expired credentials before attempting to connect.
+- Tooling alignment intentionally stops short of copying the reference sample's activity-centric architecture or moving token generation into the APK.
 
 ## Known issues and limitations
 
