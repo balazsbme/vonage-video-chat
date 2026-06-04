@@ -41,7 +41,7 @@ If you prefer, you can leave `.env` blank and paste the three values directly in
 
 ### 2. Generate a session and token
 
-This repo includes small Python helpers under [`scripts/`](./scripts) for server-side credential generation and validation. They use `requests` and `PyJWT`, which are already available in the build environment used for this take-home.
+This repo includes small Python helpers under [`scripts/`](./scripts) for server-side credential generation and validation. They now use the official Vonage Python server SDK (`vonage` + `vonage-video`), with dependencies listed in [`scripts/requirements.txt`](./scripts/requirements.txt).
 
 Create a fresh session and token:
 
