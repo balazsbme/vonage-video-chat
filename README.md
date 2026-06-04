@@ -134,6 +134,10 @@ Install the generated debug APK from `app/build/outputs/apk/debug/`.
 
 The app keeps session state in [`VideoSessionViewModel`](./app/src/main/java/com/vonage/takehome/videochat/VideoSessionViewModel.kt), which owns the Vonage `Session`, `Publisher`, and `Subscriber` objects and translates SDK callbacks into a simple UI state model. [`VideoSessionUiState`](./app/src/main/java/com/vonage/takehome/videochat/VideoSessionUiState.kt) is the single source of truth for the Compose UI, including connection labels, toast events, status detail, advanced-config visibility, and call-control state. [`MainActivity`](./app/src/main/java/com/vonage/takehome/videochat/MainActivity.kt) handles permissions, shows short Android toasts for error events, and renders the Compose surface, while the actual SDK video views are bridged into Compose with `AndroidView`. Credential shape validation lives in [`VideoSessionCredentialValidator`](./app/src/main/java/com/vonage/takehome/videochat/VideoSessionCredentialValidator.kt) so obviously bad or mismatched values are rejected before `session.connect(...)`.
 
+## Callback Design Pattern
+
+A key design pattern is the Callback Pattern: The [`VideoSessionViewModel`](./app/src/main/java/com/vonage/takehome/videochat/VideoSessionViewModel.kt) implements the Vonage SDK-defined interfaces, such as `Session.SessionListener` and an instance of the `VideoSessionViewModel` class is given to the Vonage SDK Session instance, using `setSessionListener(this@VideoSessionViewModel)`. This enables the Vonage SDK to callback functions of the Video App in case of events such as `onConnected`, `onStreamReceived`, etc.
+
 ## Assumptions and decisions
 
 - The app subscribes to the first remote stream only, because the take-home asks for a simple two-person video chat.
