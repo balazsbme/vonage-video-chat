@@ -2,23 +2,15 @@
 
 This repository contains a simple native Android video chat app built with Kotlin, Jetpack Compose, and the Vonage Video Android SDK. It connects one device into a Vonage session, publishes the local camera/microphone stream, and renders the first remote participant that joins the same session.
 
-## Features
-
-- Join a Vonage Video session with application ID, session ID, and token
-- Display the local camera preview
-- Display the first remote participant stream
-- Mute and unmute the local microphone during a call
-- Enable and disable the local camera during a call
-- End the call cleanly from the UI
-- Show connection, reconnection, disconnection, permission, and credential validation states
-
 ## Setup
 
-### Tooling conventions
+### Prerequisites
 
-- Gradle versions and dependency coordinates are centralized in [`gradle/libs.versions.toml`](./gradle/libs.versions.toml), matching the version-catalog style used in the current Vonage Android sample repo.
-- The Android client now depends on `com.vonage:client-sdk-video`, which is the current Vonage Maven coordinate used by the reference samples. The runtime SDK APIs used by this app remain the same.
-- Secret handling is unchanged: the app still reads only application/session IDs from `.env` at build time, and the token still has to be supplied at runtime.
+Create an Application in https://dashboard.vonage.com/ and generate a private key for it.
+
+So the following two are needed for building and setting up the Video App:
+- the Vonage application ID
+- the absolute path to the Vonage private key
 
 ### 1. Create the repo-root `.env`
 
@@ -28,22 +20,14 @@ Create a repo-root `.env` file from the checked-in example:
 cp .env.example .env
 ```
 
-You can either fill it manually with values generated elsewhere:
+Use the helper below yo generate a fresh session and write both values into `.env` automatically.
 
-```dotenv
-VONAGE_APPLICATION_ID=your-vonage-application-id
-VONAGE_SESSION_ID=your-session-id
-```
-
-or let the helper below generate a fresh session and write both values into `.env` automatically.
-
-The app reads the application ID and session ID at build time into `BuildConfig`. The client token is intentionally not baked into the APK, so it must be pasted into the app at runtime. The `.env` file is intentionally ignored by git. Keep token generation on a trusted backend, and do not commit your Vonage private key or any server-side signing secret.
-
-If you prefer, you can leave `.env` blank and paste the three values directly into the app UI at runtime.
+The app reads the application ID and session ID at build time into `BuildConfig`. The client token is intentionally not baked into the APK, so it must be pasted into the app at runtime. The `.env` file is intentionally ignored by git. 
 
 ### 2. Generate a session and token
 
-This repo includes small Python helpers under [`scripts/`](./scripts) for server-side credential generation and validation. They now use the official Vonage Python server SDK (`vonage` + `vonage-video`), with dependencies listed in [`scripts/requirements.txt`](./scripts/requirements.txt).
+The repo includes small Python helpers under [`scripts/`](./scripts) for server-side credential generation and validation. 
+They use the official Vonage Python server SDK (`vonage` + `vonage-video`), with dependencies listed in [`scripts/requirements.txt`](./scripts/requirements.txt).
 
 On a fresh Ubuntu 24.04 machine, install the Python venv support first:
 
@@ -68,11 +52,6 @@ VONAGE_APPLICATION_ID="your-application-id" \
 VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
 python3 generate_video_session.py --write-env --json
 ```
-
-That command is sufficient if the only secrets you start with are:
-
-- the Vonage application ID
-- the absolute path to the Vonage private key
 
 It generates a new session, writes `VONAGE_APPLICATION_ID` and `VONAGE_SESSION_ID` into `.env`, and prints a client token to paste into the app UI at runtime.
 
@@ -142,29 +121,14 @@ Run local JVM tests:
 ./gradlew testDebugUnitTest
 ```
 
-Run the app from Android Studio or install the generated debug APK from `app/build/outputs/apk/debug/`.
+Install the generated debug APK from `app/build/outputs/apk/debug/`.
 
 ## How to test
 
-### Single-device sanity check
-
-1. Build and launch the app.
-2. Grant camera and microphone permissions.
-3. Confirm the local preview appears after tapping `Connect`.
-4. Tap `Mute` and confirm the button changes to `Unmute`.
-5. Tap `Video Off` and confirm the local preview stops publishing video.
-6. Tap `Video On` and confirm video publishing resumes.
-7. Tap `End Call` and confirm the status changes to `Call ended`.
-
-### Two-device call validation
-
-1. Install the same build on two devices.
-2. Use the same application ID and session ID on both devices.
-3. Generate a valid publisher token for each device.
-4. Connect device A and verify its local preview appears.
-5. Connect device B and verify each device shows the other participant on the main stage while its own camera remains in the smaller corner overlay.
-6. Mute or disable video on one device and verify the call remains connected.
-7. End the call on one device and verify the other device shows a remote participant disconnect message.
+1. Install the APK on two devices (the specific installation source, e.g. local file manager, must be enabled)
+2. Generate the token in the same repo where the APK was built (so the Application ID and the Session ID match)
+3. Enter the token on both devices and connect to the session
+4. Verify that the session is live, and test the mute/unmute, etc. desired features.
 
 ## Architecture Overview
 
@@ -174,12 +138,15 @@ The app keeps session state in [`VideoSessionViewModel`](./app/src/main/java/com
 
 - The app subscribes to the first remote stream only, because the take-home asks for a simple two-person video chat.
 - Session creation and token generation stay outside the Android client.
-- The Vonage application ID is treated as public client configuration; the private key is never used on-device.
-- The app fails fast on mismatched or expired credentials before attempting to connect.
-- Tooling alignment intentionally stops short of copying the reference sample's activity-centric architecture or moving token generation into the APK.
+- The Vonage Application ID is treated as public client configuration; the private key is never used on-device.
+- Backend development is skipped, for the demo purposes the Application ID and Session ID are baked into the APK, while the token must be manually generated using the private key with the included Python scripts.
 
 ## Known issues and limitations
 
-- Full two-device validation has not yet been completed in this repository state.
-- The app does not yet persist the edited credential fields across app restarts.
-- The UI is intentionally minimal and optimized for clarity over production polish.
+- The app does not persist the edited credential fields across app restarts.
+- The UI is intentionally minimal and optimized for simplicity.
+
+## Time spent on the project
+
+- Development, review, iterations, testing, demo: Approx 4 hours, enabled by Codex-backed OpenClaw in a local development environment on OpenNebula. See details of the setup here:
+- Presentation preps: 1 hour.
