@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from video_credentials import (
+    DEFAULT_CLIENT_TOKEN_TTL_SECONDS,
     build_client_token,
-    create_rest_jwt,
+    create_video_session,
     decode_jwt_payload,
     extract_session_id,
     resolve_private_key_source,
@@ -27,19 +29,6 @@ class VideoCredentialsTests(unittest.TestCase):
             encryption_algorithm=serialization.NoEncryption(),
         ).decode("utf-8")
 
-    def test_create_rest_jwt_contains_vonage_rest_claims(self) -> None:
-        token = create_rest_jwt(
-            "00000000-0000-4000-8000-000000000001",
-            self.fixture_private_key,
-            now_seconds=1_700_000_000,
-        )
-        payload = decode_jwt_payload(token)
-
-        self.assertEqual(payload["iss"], "00000000-0000-4000-8000-000000000001")
-        self.assertEqual(payload["ist"], "project")
-        self.assertEqual(payload["iat"], 1_700_000_000)
-        self.assertEqual(payload["exp"], 1_700_000_900)
-
     def test_build_client_token_contains_expected_claims(self) -> None:
         token = build_client_token(
             application_id="00000000-0000-4000-8000-000000000001",
@@ -56,6 +45,39 @@ class VideoCredentialsTests(unittest.TestCase):
         self.assertEqual(payload["role"], "moderator")
         self.assertEqual(payload["connection_data"], "name=alice")
         self.assertEqual(payload["scope"], "session.connect")
+        self.assertEqual(payload["iat"], 1_700_000_000)
+        self.assertEqual(payload["exp"], 1_700_000_000 + DEFAULT_CLIENT_TOKEN_TTL_SECONDS)
+
+    def test_create_video_session_uses_sdk_surface(self) -> None:
+        fake_session = type("FakeSession", (), {"session_id": "2_MX40"})()
+        fake_video = type("FakeVideo", (), {"create_session": lambda _self, options: fake_session})()
+
+        with patch("video_credentials.create_vonage_video_client", return_value=fake_video), patch(
+            "vonage_video.SessionOptions"
+        ) as session_options:
+            session_options.return_value = object()
+            result = create_video_session(
+                application_id="00000000-0000-4000-8000-000000000001",
+                private_key_pem=self.fixture_private_key,
+                media_mode="routed",
+                archive_mode="manual",
+                location="203.0.113.10",
+            )
+
+        session_options.assert_called_once_with(
+            media_mode="routed",
+            archive_mode="manual",
+            location="203.0.113.10",
+        )
+        self.assertEqual(
+            result,
+            {
+                "sessionId": "2_MX40",
+                "mediaMode": "routed",
+                "archiveMode": "manual",
+                "location": "203.0.113.10",
+            },
+        )
 
     def test_verify_consistency_reports_mismatches(self) -> None:
         token = build_client_token(

@@ -5,9 +5,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import urllib.error
-import urllib.parse
-import urllib.request
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -19,8 +16,6 @@ VALID_ROLES = {"subscriber", "publisher", "moderator"}
 VALID_MEDIA_MODES = {"routed", "relayed"}
 VALID_ARCHIVE_MODES = {"manual", "always"}
 DEFAULT_CLIENT_TOKEN_TTL_SECONDS = 86_400
-DEFAULT_REST_JWT_TTL_SECONDS = 900
-SESSION_CREATE_URL = "https://api.opentok.com/session/create"
 
 
 @dataclass(frozen=True)
@@ -71,31 +66,6 @@ def resolve_private_key_source(raw_value: str | None) -> str | None:
     return candidate_path.read_text(encoding="utf-8")
 
 
-def _b64url(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
-
-
-def _json_bytes(payload: dict[str, Any]) -> bytes:
-    return json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
-
-
-def encode_rs256(payload: dict[str, Any], private_key_pem: str) -> str:
-    headers = {"typ": "JWT", "alg": "RS256"}
-
-    try:
-        import jwt  # type: ignore
-
-        return jwt.encode(payload, private_key_pem, algorithm="RS256", headers=headers)
-    except ImportError:
-        from cryptography.hazmat.primitives import hashes, serialization
-        from cryptography.hazmat.primitives.asymmetric import padding
-
-        signing_input = f"{_b64url(_json_bytes(headers))}.{_b64url(_json_bytes(payload))}".encode("ascii")
-        private_key = serialization.load_pem_private_key(private_key_pem.encode("utf-8"), password=None)
-        signature = private_key.sign(signing_input, padding.PKCS1v15(), hashes.SHA256())
-        return f"{signing_input.decode('ascii')}.{_b64url(signature)}"
-
-
 def decode_jwt_payload(token: str) -> dict[str, Any]:
     parts = token.split(".")
     if len(parts) != 3:
@@ -105,16 +75,15 @@ def decode_jwt_payload(token: str) -> dict[str, Any]:
     return json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
 
 
-def create_rest_jwt(application_id: str, private_key_pem: str, now_seconds: int | None = None) -> str:
-    now_seconds = now_seconds or int(datetime.now(tz=timezone.utc).timestamp())
-    claims = {
-        "iss": application_id,
-        "ist": "project",
-        "iat": now_seconds,
-        "exp": now_seconds + DEFAULT_REST_JWT_TTL_SECONDS,
-        "jti": str(uuid.uuid4()),
-    }
-    return encode_rs256(claims, private_key_pem)
+def create_vonage_video_client(application_id: str, private_key_pem: str) -> Any:
+    try:
+        from vonage import Auth, Vonage
+    except ImportError as error:
+        raise RuntimeError(
+            "Vonage Python server SDK is required. Install `vonage` and `vonage-video`."
+        ) from error
+
+    return Vonage(Auth(application_id=application_id, private_key=private_key_pem)).video
 
 
 def create_video_session(
@@ -124,34 +93,25 @@ def create_video_session(
     archive_mode: str,
     location: str | None = None,
 ) -> dict[str, Any]:
-    mapped_media_mode = "disabled" if media_mode == "routed" else "enabled"
-    data = {
-        "archiveMode": archive_mode,
-        "p2p.preference": mapped_media_mode,
-    }
-    if location:
-        data["location"] = location
+    try:
+        from vonage_video import SessionOptions
+    except ImportError as error:
+        raise RuntimeError(
+            "Vonage Python video package is required. Install `vonage-video`."
+        ) from error
 
-    request = urllib.request.Request(
-        SESSION_CREATE_URL,
-        data=urllib.parse.urlencode(data).encode("utf-8"),
-        headers={
-            "Accept": "application/json",
-            "Content-Type": "application/x-www-form-urlencoded",
-            "X-OPENTOK-AUTH": create_rest_jwt(application_id, private_key_pem),
-        },
-        method="POST",
+    options = SessionOptions(
+        media_mode=media_mode,
+        archive_mode=archive_mode,
+        location=location,
     )
 
     try:
-        with urllib.request.urlopen(request) as response:
-            raw = response.read().decode("utf-8")
-    except urllib.error.HTTPError as error:
-        detail = error.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"Vonage session creation failed with HTTP {error.code}: {detail}") from error
+        created_session = create_vonage_video_client(application_id, private_key_pem).create_session(options)
+    except Exception as error:  # noqa: BLE001
+        raise RuntimeError(f"Vonage session creation via SDK failed: {error}") from error
 
-    parsed = json.loads(raw)
-    session_id = extract_session_id(parsed)
+    session_id = extract_session_id(created_session)
     return {
         "sessionId": session_id,
         "mediaMode": media_mode,
@@ -161,6 +121,15 @@ def create_video_session(
 
 
 def extract_session_id(parsed_response: Any) -> str:
+    if hasattr(parsed_response, "session_id"):
+        value = getattr(parsed_response, "session_id")
+        if isinstance(value, str) and value:
+            return value
+
+    model_dump = getattr(parsed_response, "model_dump", None)
+    if callable(model_dump):
+        return extract_session_id(model_dump())
+
     if isinstance(parsed_response, dict):
         for key in ("sessionId", "session_id"):
             value = parsed_response.get(key)
@@ -195,28 +164,34 @@ def build_client_token(
     initial_layout_class_list: list[str] | None = None,
     now_seconds: int | None = None,
 ) -> str:
+    try:
+        from vonage_video import TokenOptions
+    except ImportError as error:
+        raise RuntimeError(
+            "Vonage Python video package is required. Install `vonage-video`."
+        ) from error
+
     now_seconds = now_seconds or int(datetime.now(tz=timezone.utc).timestamp())
-    claims: dict[str, Any] = {
-        "scope": "session.connect",
+    token_options_kwargs: dict[str, Any] = {
         "session_id": session_id,
         "role": role,
-        "initial_layout_class_list": "",
-        "exp": expire_time or now_seconds + DEFAULT_CLIENT_TOKEN_TTL_SECONDS,
-        "sub": "video",
-        "acl": {
-            "paths": {
-                "/session/**": {},
-            },
-        },
-        "jti": str(uuid.uuid4()),
+        "connection_data": data,
+        "initial_layout_class_list": initial_layout_class_list,
         "iat": now_seconds,
-        "application_id": application_id,
+        "jti": str(uuid.uuid4()),
     }
-    if data:
-        claims["connection_data"] = data
-    if initial_layout_class_list:
-        claims["initial_layout_class_list"] = " ".join(initial_layout_class_list)
-    return encode_rs256(claims, private_key_pem)
+    if expire_time is not None:
+        token_options_kwargs["exp"] = expire_time
+
+    token_options = TokenOptions(
+        **token_options_kwargs,
+    )
+    if expire_time is None:
+        token_options.exp = now_seconds + DEFAULT_CLIENT_TOKEN_TTL_SECONDS
+    token = create_vonage_video_client(application_id, private_key_pem).generate_client_token(token_options)
+    if isinstance(token, bytes):
+        return token.decode("utf-8")
+    return str(token)
 
 
 def read_credentials_json(raw_path: str | None) -> dict[str, Any]:
