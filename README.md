@@ -20,7 +20,7 @@ This repository contains a simple native Android video chat app built with Kotli
 - The Android client now depends on `com.vonage:client-sdk-video`, which is the current Vonage Maven coordinate used by the reference samples. The runtime SDK APIs used by this app remain the same.
 - Secret handling is unchanged: the app still reads only application/session IDs from `.env` at build time, and the token still has to be supplied at runtime.
 
-### 1. Add credentials
+### 1. Create the repo-root `.env`
 
 Create a repo-root `.env` file from the checked-in example:
 
@@ -28,12 +28,14 @@ Create a repo-root `.env` file from the checked-in example:
 cp .env.example .env
 ```
 
-Fill it with values generated outside the app:
+You can either fill it manually with values generated elsewhere:
 
 ```dotenv
 VONAGE_APPLICATION_ID=your-vonage-application-id
 VONAGE_SESSION_ID=your-session-id
 ```
+
+or let the helper below generate a fresh session and write both values into `.env` automatically.
 
 The app reads the application ID and session ID at build time into `BuildConfig`. The client token is intentionally not baked into the APK, so it must be pasted into the app at runtime. The `.env` file is intentionally ignored by git. Keep token generation on a trusted backend, and do not commit your Vonage private key or any server-side signing secret.
 
@@ -43,14 +45,36 @@ If you prefer, you can leave `.env` blank and paste the three values directly in
 
 This repo includes small Python helpers under [`scripts/`](./scripts) for server-side credential generation and validation. They now use the official Vonage Python server SDK (`vonage` + `vonage-video`), with dependencies listed in [`scripts/requirements.txt`](./scripts/requirements.txt).
 
-Create a fresh session and token:
+On a fresh Ubuntu 24.04 machine, install the Python venv support first:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3.12-venv
+```
+
+Install the Python helper dependencies first:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r scripts/requirements.txt
+```
+
+Create a fresh session and token, and write the generated application/session IDs into the repo-root `.env` automatically:
 
 ```bash
 cd scripts
 VONAGE_APPLICATION_ID="your-application-id" \
 VONAGE_PRIVATE_KEY_PATH="/absolute/path/to/private.key" \
-python3 generate_video_session.py --json
+python3 generate_video_session.py --write-env --json
 ```
+
+That command is sufficient if the only secrets you start with are:
+
+- the Vonage application ID
+- the absolute path to the Vonage private key
+
+It generates a new session, writes `VONAGE_APPLICATION_ID` and `VONAGE_SESSION_ID` into `.env`, and prints a client token to paste into the app UI at runtime.
 
 Generate a fresh token for the existing session already stored in the repo-root `.env`:
 
@@ -79,9 +103,36 @@ Requirements:
 - Android SDK Build-Tools 34.x or newer
 - Physical Android device recommended for camera/microphone testing
 
+For a headless Ubuntu 24.04 environment, the following setup is sufficient:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3.12-venv openjdk-17-jdk unzip wget
+
+mkdir -p "$HOME/android-sdk/cmdline-tools"
+cd /tmp
+wget -O commandlinetools-linux.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+unzip -q commandlinetools-linux.zip
+rm -rf "$HOME/android-sdk/cmdline-tools/latest"
+mv cmdline-tools "$HOME/android-sdk/cmdline-tools/latest"
+
+export ANDROID_HOME="$HOME/android-sdk"
+export ANDROID_SDK_ROOT="$HOME/android-sdk"
+export JAVA_HOME="/usr/lib/jvm/java-17-openjdk-amd64"
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+
+yes | sdkmanager --licenses
+sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+```
+
+You do **not** need to install Gradle separately. The checked-in Gradle wrapper (`./gradlew`) downloads and uses the pinned Gradle version for this project.
+
 Build the debug APK:
 
 ```bash
+export JAVA_HOME="/usr/lib/jvm/java-17-openjdk-amd64"
+export ANDROID_HOME="$HOME/android-sdk"
+export ANDROID_SDK_ROOT="$HOME/android-sdk"
 ./gradlew assembleDebug
 ```
 

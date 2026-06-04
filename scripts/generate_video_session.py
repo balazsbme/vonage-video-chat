@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 from video_credentials import (
     VALID_ARCHIVE_MODES,
@@ -13,6 +14,7 @@ from video_credentials import (
     parse_args,
     read_application_id,
     read_private_key_input,
+    write_dotenv,
     resolve_private_key_source,
     create_video_session,
 )
@@ -33,6 +35,8 @@ Options:
   --archive-mode manual|always      Default: manual
   --role subscriber|publisher|moderator
                                     Default: publisher
+  --write-env                       Persist application/session IDs into repo-root .env
+  --env-file /absolute/path/to/.env Default: repo-root .env when --write-env is set
   --expire-time UNIX_SECONDS        Optional token expiry override
   --data STRING                     Optional token connection data
   --json                            Print JSON only
@@ -86,6 +90,20 @@ def main(argv: list[str]) -> int:
         "location": session["location"],
     }
 
+    env_path: Path | None = None
+    if args.get("write-env") == "true":
+        script_dir = Path(__file__).resolve().parent
+        default_env_path = script_dir.parent / ".env"
+        env_path = Path(args.get("env-file", str(default_env_path))).expanduser().resolve()
+        write_dotenv(
+            env_path,
+            {
+                "VONAGE_APPLICATION_ID": application_id,
+                "VONAGE_SESSION_ID": session["sessionId"],
+            },
+        )
+        output["envFile"] = str(env_path)
+
     if args.get("json") == "true":
         sys.stdout.write(json.dumps(output, indent=2) + "\n")
         return 0
@@ -97,6 +115,8 @@ def main(argv: list[str]) -> int:
     print(f"mediaMode: {output['mediaMode']}")
     print(f"archiveMode: {output['archiveMode']}")
     print(f"location: {output['location']}")
+    if env_path is not None:
+        print(f"envFile: {env_path}")
     return 0
 
 

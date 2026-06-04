@@ -201,6 +201,23 @@ def read_credentials_json(raw_path: str | None) -> dict[str, Any]:
     return json.loads(resolved_path.read_text(encoding="utf-8"))
 
 
+def read_dotenv(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip()
+    return values
+
+
+def write_dotenv(path: Path, values: dict[str, str]) -> None:
+    content = "\n".join(f"{key}={value}" for key, value in values.items()) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
 def basic_sanity_checks(
     application_id: str | None,
     session_id: str | None,

@@ -12,6 +12,7 @@ from video_credentials import (
     normalize_enum_option,
     parse_args,
     read_private_key_input,
+    read_dotenv,
     resolve_private_key_source,
 )
 
@@ -41,19 +42,6 @@ Options:
 """,
         file=sys.stderr,
     )
-
-
-def read_dotenv(path: Path) -> dict[str, str]:
-    values: dict[str, str] = {}
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        values[key.strip()] = value.strip()
-    return values
-
-
 def main(argv: list[str]) -> int:
     args = parse_args(argv)
     if args.get("help") == "true" or args.get("h") == "true":

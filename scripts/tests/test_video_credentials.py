@@ -10,8 +10,10 @@ from video_credentials import (
     create_video_session,
     decode_jwt_payload,
     extract_session_id,
+    read_dotenv,
     resolve_private_key_source,
     verify_consistency,
+    write_dotenv,
 )
 
 
@@ -107,5 +109,22 @@ class VideoCredentialsTests(unittest.TestCase):
         finally:
             if key_path.exists():
                 key_path.unlink()
+            if tmp_dir.exists():
+                tmp_dir.rmdir()
+
+    def test_write_dotenv_round_trips(self) -> None:
+        tmp_dir = Path(self.id().replace(".", "_"))
+        tmp_dir.mkdir(exist_ok=True)
+        try:
+            env_path = tmp_dir / ".env"
+            values = {
+                "VONAGE_APPLICATION_ID": "00000000-0000-4000-8000-000000000001",
+                "VONAGE_SESSION_ID": "1_MX4x",
+            }
+            write_dotenv(env_path, values)
+            self.assertEqual(read_dotenv(env_path), values)
+        finally:
+            if env_path.exists():
+                env_path.unlink()
             if tmp_dir.exists():
                 tmp_dir.rmdir()
